@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Draw Password</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ─── Full-screen phone interior ─── */
+  .phone-screen {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  /* ─── Status Bar ─── */
+  .status-bar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: env(safe-area-inset-top, 54px);
+    min-height: 54px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 28px 6px;
+    z-index: 25;
+    color: white;
+  }
+
+  .status-bar .time {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+
+  .status-icons { display: flex; align-items: center; gap: 6px; }
+  .status-icons svg { width: 17px; height: 17px; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.3)); }
+
+  /* ─── Dynamic Island ─── */
+  .dynamic-island {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 126px;
+    height: 37px;
+    background: #000;
+    border-radius: 20px;
+    z-index: 30;
+  }
+
+  /* ─── Wallpaper ─── */
+  .wallpaper {
+    position: absolute;
+    top: -4%; left: -4%;
+    width: 108%;
+    height: 108%;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    filter: blur(22px) brightness(0.82);
+    transition: filter 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                transform 0.9s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    transform: scale(1);
+  }
+
+  .wallpaper.revealed {
+    filter: blur(0px) brightness(1);
+  }
+
+  .wallpaper-tint {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.12);
+    transition: opacity 0.9s ease;
+    z-index: 2;
+  }
+
+  .wallpaper-tint.hidden { opacity: 0; }
+
+  /* ─── Lock Overlay ─── */
+  .lock-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: opacity 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94),
+                transform 0.7s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    z-index: 10;
+  }
+
+  .lock-overlay.unlocked {
+    opacity: 0;
+    transform: translateY(-40px);
+    pointer-events: none;
+  }
+
+  /* ─── Lock Icon ─── */
+  .lock-icon-wrap {
+    margin-top: max(env(safe-area-inset-top, 54px), 54px);
+    margin-top: 100px;
+    width: 32px;
+    height: 34px;
+    position: relative;
+    transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .lock-icon-wrap.open {
+    transform: translateX(14px) scale(1.12);
+  }
+
+  .lock-body {
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 17px;
+    background: white;
+    border-radius: 4px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+  }
+
+  .lock-shackle {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 16px;
+    height: 15px;
+    border: 3px solid white;
+    border-bottom: none;
+    border-radius: 10px 10px 0 0;
+    transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform-origin: right bottom;
+    filter: drop-shadow(0 1px 4px rgba(0,0,0,0.35));
+  }
+
+  .lock-icon-wrap.open .lock-shackle {
+    transform: translateX(-50%) rotate(-30deg) translateY(-5px);
+  }
+
+  .lock-keyhole {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 4px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 50%;
+  }
+
+  /* ─── Lock Text ─── */
+  .lock-text {
+    margin-top: 12px;
+    font-size: 18px;
+    font-weight: 300;
+    color: white;
+    letter-spacing: 0.3px;
+    text-shadow: 0 1px 5px rgba(0,0,0,0.5);
+  }
+
+  /* ─── Canvas ─── */
+  .draw-area {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 15;
+    cursor: crosshair;
+  }
+
+  .draw-area canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* ─── Bottom ─── */
+  .bottom-bar {
+    position: absolute;
+    bottom: max(env(safe-area-inset-bottom, 34px), 34px);
+    bottom: 80px;
+    left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 36px;
+    z-index: 20;
+  }
+
+  .bottom-btn {
+    color: rgba(255,255,255,0.7);
+    font-size: 16px;
+    font-weight: 400;
+    background: none;
+    border: none;
+    cursor: pointer;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.5);
+  }
+
+  .home-indicator {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 134px;
+    height: 5px;
+    background: rgba(255,255,255,0.35);
+    border-radius: 3px;
+    z-index: 20;
+  }
+
+  /* ─── Unlocked View ─── */
+  .wallpaper-reveal {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 100px;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+
+  .wallpaper-reveal.visible { opacity: 1; }
+
+  .swipe-hint {
+    color: rgba(255,255,255,0.8);
+    font-size: 15px;
+    font-weight: 300;
+    letter-spacing: 0.5px;
+    text-shadow: 0 1px 5px rgba(0,0,0,0.5);
+    animation: pulseHint 2s ease-in-out infinite;
+  }
+
+  .swipe-arrow {
+    width: 18px;
+    height: 18px;
+    border-left: 2px solid rgba(255,255,255,0.7);
+    border-top: 2px solid rgba(255,255,255,0.7);
+    transform: rotate(45deg);
+    margin-bottom: 10px;
+    animation: bounceUp 1.5s ease-in-out infinite;
+    filter: drop-shadow(0 1px 3px rgba(0,0,0,0.4));
+  }
+
+  @keyframes pulseHint {
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 1; }
+  }
+
+  @keyframes bounceUp {
+    0%, 100% { transform: rotate(45deg) translateY(0); }
+    50% { transform: rotate(45deg) translateY(-8px); }
+  }
+
+  /* ─── Transition ─── */
+  .transition-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+  }
+
+  /* ─── Counter ─── */
+  .counter {
+    position: absolute;
+    top: 62px;
+    right: 22px;
+    color: rgba(255,255,255,0.45);
+    font-size: 11px;
+    font-weight: 500;
+    z-index: 25;
+    letter-spacing: 1px;
+    text-shadow: 0 1px 3px rgba(0,0,0,0.5);
+  }
+
+  /* ─── Progress Bar ─── */
+  .progress-bar-wrap {
+    position: absolute;
+    bottom: 20px;
+    left: 24px;
+    right: 24px;
+    height: 3px;
+    background: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    z-index: 25;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    background: rgba(255,255,255,0.6);
+    border-radius: 2px;
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  /* ─── Completion ─── */
+  .completion-screen {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(160deg, #0a0a0a, #1a1a2e, #16213e);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.8s ease;
+  }
+
+  .completion-screen.active { opacity: 1; pointer-events: auto; }
+
+  .completion-check {
+    width: 64px;
+    height: 64px;
+    border: 2px solid rgba(255,255,255,0.5);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+
+  .completion-check svg {
+    width: 32px;
+    height: 32px;
+    stroke: white;
+    fill: none;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .completion-screen h2 { color: white; font-size: 26px; font-weight: 300; margin-bottom: 8px; }
+  .completion-screen p { color: rgba(255,255,255,0.4); font-size: 15px; font-weight: 300; }
+
+  .restart-btn {
+    margin-top: 40px;
+    padding: 14px 48px;
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 28px;
+    background: rgba(255,255,255,0.08);
+    color: white;
+    font-size: 16px;
+    font-weight: 400;
+    cursor: pointer;
+    transition: background 0.3s;
+  }
+
+  .restart-btn:hover { background: rgba(255,255,255,0.15); }
+
+  /* ─── Loading ─── */
+  .loading-overlay {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    z-index: 55;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.4s ease;
+  }
+
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .spinner {
+    width: 28px;
+    height: 28px;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-top-color: rgba(255,255,255,0.8);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="phone-screen" id="phone">
+  <div class="dynamic-island"></div>
+
+  <div class="status-bar">
+    <span class="time" id="timeDisplay">9:41</span>
+    <div class="status-icons">
+      <svg viewBox="0 0 18 14" fill="none">
+        <rect x="0" y="10" width="3" height="4" rx="0.5" fill="white"/>
+        <rect x="5" y="7" width="3" height="7" rx="0.5" fill="white"/>
+        <rect x="10" y="4" width="3" height="10" rx="0.5" fill="white"/>
+        <rect x="15" y="0" width="3" height="14" rx="0.5" fill="white"/>
+      </svg>
+      <svg viewBox="0 0 16 12" fill="white"><path d="M8 10.5a1.5 1.5 0 110 3 1.5 1.5 0 010-3zM3.46 8.04a6.5 6.5 0 019.08 0l-1.42 1.42a4.5 4.5 0 00-6.24 0L3.46 8.04zM.93 5.51a10.5 10.5 0 0114.14 0L13.65 6.93a8.5 8.5 0 00-11.3 0L.93 5.51z" transform="translate(0,-2)"/></svg>
+      <svg viewBox="0 0 28 14" fill="none">
+        <rect x="0.5" y="0.5" width="23" height="13" rx="3" stroke="white" stroke-opacity="0.5"/>
+        <rect x="2.5" y="2.5" width="19" height="9" rx="1.5" fill="white"/>
+        <path d="M25 5v4a2 2 0 000-4z" fill="white" fill-opacity="0.5"/>
+      </svg>
+    </div>
+  </div>
+
+  <div class="wallpaper" id="wallpaper"></div>
+  <div class="wallpaper-tint" id="wallpaperTint"></div>
+
+  <div class="wallpaper-reveal" id="wallpaperReveal">
+    <div class="swipe-arrow"></div>
+    <div class="swipe-hint">Swipe up to continue</div>
+  </div>
+
+  <div class="lock-overlay" id="lockOverlay">
+    <div class="lock-icon-wrap" id="lockIcon">
+      <div class="lock-shackle"></div>
+      <div class="lock-body">
+        <div class="lock-keyhole"></div>
+      </div>
+    </div>
+    <div class="lock-text" id="lockText">Draw Password</div>
+    <div class="bottom-bar">
+      <button class="bottom-btn">Emergency</button>
+      <button class="bottom-btn">Cancel</button>
+    </div>
+  </div>
+
+  <div class="draw-area" id="drawArea">
+    <canvas id="drawCanvas"></canvas>
+  </div>
+
+  <div class="counter" id="counter">1 / 20</div>
+  <div class="transition-overlay" id="transitionOverlay"></div>
+  <div class="loading-overlay" id="loadingOverlay"><div class="spinner"></div></div>
+
+  <div class="completion-screen" id="completionScreen">
+    <div class="completion-check">
+      <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <h2>All Unlocked!</h2>
+    <p>You completed all 20 screens</p>
+    <button class="restart-btn" onclick="restartApp()">Start Over</button>
+  </div>
+
+  <div class="progress-bar-wrap">
+    <div class="progress-bar-fill" id="progressBar"></div>
+  </div>
+  <div class="home-indicator"></div>
+</div>
+
+<script>
+// ─── 20 Backgrounds (real photos) ────────────────────────────
+const imageUrls = [
+  'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&h=1600&fit=crop',   // 1  lake mountains
+  'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=800&h=1600&fit=crop',   // 2  foggy forest
+  'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=800&h=1600&fit=crop',   // 3  starry mountain
+  'https://images.unsplash.com/photo-1507400492013-162706c8c05e?w=800&h=1600&fit=crop',   // 4  tropical water
+  'https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=800&h=1600&fit=crop',   // 5  ocean waves
+  'https://images.unsplash.com/photo-1531366936337-7c912a4589a7?w=800&h=1600&fit=crop',   // 6  northern lights
+  'gradient:7',   // 7  warm sunset gradient
+  'gradient:8',   // 8  aurora borealis gradient
+  'https://images.unsplash.com/photo-1501785888041-af3ef285b470?w=800&h=1600&fit=crop',   // 9  mountain lake sunset
+  'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800&h=1600&fit=crop',   // 10 dramatic peaks
+  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=800&h=1600&fit=crop',   // 11 tropical beach
+  'https://images.unsplash.com/photo-1536431311719-398b6704d4cc?w=800&h=1600&fit=crop',   // 12 pink sky
+  'https://images.unsplash.com/photo-1520034475321-cbe63696469a?w=800&h=1600&fit=crop',   // 13 aurora
+  'https://images.unsplash.com/photo-1543722530-d2c3201371e7?w=800&h=1600&fit=crop',      // 14 galaxy
+  'https://images.unsplash.com/photo-1498462440456-0dba182e775b?w=800&h=1600&fit=crop',   // 15 sunset clouds
+  'https://images.unsplash.com/photo-1505144808419-1957a94ca61e?w=800&h=1600&fit=crop',   // 16 beach paradise
+  'https://images.unsplash.com/photo-1465101046530-73398c7f28ca?w=800&h=1600&fit=crop',   // 17 misty forest
+  'https://images.pexels.com/photos/12464283/pexels-photo-12464283.jpeg?auto=compress&cs=tinysrgb&w=800&h=1600&fit=crop',   // 18 Italy Amalfi Coast
+  'https://images.pexels.com/photos/164284/pexels-photo-164284.jpeg?auto=compress&cs=tinysrgb&w=800&h=1600&fit=crop',     // 19 Santorini Greece
+  'https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=800&h=1600&fit=crop'    // 20 earth from space
+];
+
+const trailColors = [
+  [180,200,255], [120,220,150], [200,180,255], [255,180,120],
+  [100,200,230], [100,255,180], [255,180,100], [180,140,255],
+  [255,200,140], [200,220,255], [100,220,255], [255,170,200],
+  [150,255,200], [140,140,255], [255,200,180], [100,230,255],
+  [180,255,200], [255,220,180], [200,150,255], [100,180,255]
+];
+
+const incorrectScreens = [4, 9, 14, 19];
+
+// ─── State ───────────────────────────────────────────────────
+let currentScreen = 0;
+let isLocked = true;
+let isDrawing = false;
+let hasDrawn = false;
+let drawPoints = [];
+let autoAdvanceTimer = null;
+let preloadedImages = {};
+
+// ─── DOM ─────────────────────────────────────────────────────
+const phone = document.getElementById('phone');
+const wallpaper = document.getElementById('wallpaper');
+const wallpaperTint = document.getElementById('wallpaperTint');
+const lockOverlay = document.getElementById('lockOverlay');
+const lockIcon = document.getElementById('lockIcon');
+const lockText = document.getElementById('lockText');
+const drawArea = document.getElementById('drawArea');
+const canvas = document.getElementById('drawCanvas');
+const ctx = canvas.getContext('2d');
+const counterEl = document.getElementById('counter');
+const transitionOverlay = document.getElementById('transitionOverlay');
+const wallpaperReveal = document.getElementById('wallpaperReveal');
+const completionScreen = document.getElementById('completionScreen');
+const progressBar = document.getElementById('progressBar');
+const loadingOverlay = document.getElementById('loadingOverlay');
+
+// ─── Preload ─────────────────────────────────────────────────
+function preloadImage(index) {
+  return new Promise(resolve => {
+    if (preloadedImages[index]) return resolve();
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = img.onerror = () => { preloadedImages[index] = true; resolve(); };
+    img.src = imageUrls[index];
+  });
+}
+
+function preloadNext(from, count) {
+  for (let i = from; i < Math.min(from + count, 20); i++) preloadImage(i);
+}
+
+// ─── Canvas Size ─────────────────────────────────────────────
+function sizeCanvas() {
+  canvas.width = window.innerWidth * window.devicePixelRatio;
+  canvas.height = window.innerHeight * window.devicePixelRatio;
+  ctx.setTransform(window.devicePixelRatio, 0, 0, window.devicePixelRatio, 0, 0);
+}
+
+// ─── Init ────────────────────────────────────────────────────
+async function init() {
+  sizeCanvas();
+  updateTime();
+  setInterval(updateTime, 60000);
+
+  await preloadImage(0);
+  preloadNext(1, 3);
+  loadingOverlay.classList.add('hidden');
+  loadScreen(0);
+}
+
+function updateTime() {
+  const now = new Date();
+  document.getElementById('timeDisplay').textContent =
+    `${now.getHours()}:${now.getMinutes().toString().padStart(2, '0')}`;
+}
+
+// ─── Gradient Backgrounds ─────────────────────────────────────
+const gradientBgs = {
+  'gradient:7': 'linear-gradient(135deg, #ff6b35 0%, #f7931e 20%, #e8447a 45%, #9b59b6 70%, #3a1c71 100%)',
+  'gradient:8': 'linear-gradient(160deg, #0f0c29 0%, #1a2a6c 25%, #24c6dc 50%, #45b649 70%, #0f0c29 100%)'
+};
+
+// ─── Load Screen ─────────────────────────────────────────────
+function loadScreen(index) {
+  if (index >= 20) { completionScreen.classList.add('active'); return; }
+
+  currentScreen = index;
+  isLocked = true;
+  hasDrawn = false;
+  drawPoints = [];
+
+  const url = imageUrls[index];
+  if (gradientBgs[url]) {
+    wallpaper.style.backgroundImage = 'none';
+    wallpaper.style.background = gradientBgs[url];
+  } else {
+    wallpaper.style.background = 'none';
+    wallpaper.style.backgroundImage = `url(${url})`;
+    wallpaper.style.backgroundSize = 'cover';
+    wallpaper.style.backgroundPosition = 'center';
+  }
+  wallpaper.classList.remove('revealed');
+  wallpaperTint.classList.remove('hidden');
+
+  lockText.textContent = incorrectScreens.includes(index) ? 'Passcode Incorrect' : 'Draw Password';
+  lockIcon.classList.remove('open');
+  lockOverlay.classList.remove('unlocked');
+  wallpaperReveal.classList.remove('visible');
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  counterEl.textContent = `${index + 1} / 20`;
+  progressBar.style.width = `${(index / 20) * 100}%`;
+  drawArea.style.pointerEvents = 'auto';
+
+  preloadNext(index + 1, 3);
+}
+
+// ─── Drawing ─────────────────────────────────────────────────
+function getPos(e) {
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  return { x: cx, y: cy };
+}
+
+function startDraw(e) {
+  if (!isLocked) return;
+  e.preventDefault();
+  isDrawing = true;
+  hasDrawn = false;
+  drawPoints = [];
+  ctx.clearRect(0, 0, canvas.width / window.devicePixelRatio, canvas.height / window.devicePixelRatio);
+  drawPoints.push(getPos(e));
+}
+
+function moveDraw(e) {
+  if (!isDrawing || !isLocked) return;
+  e.preventDefault();
+  drawPoints.push(getPos(e));
+  hasDrawn = true;
+  renderDrawing();
+}
+
+function endDraw(e) {
+  if (!isDrawing) return;
+  e.preventDefault();
+  isDrawing = false;
+  if (hasDrawn && drawPoints.length > 8) unlockPhone();
+}
+
+function renderDrawing() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  ctx.clearRect(0, 0, w, h);
+  if (drawPoints.length < 2) return;
+
+  const [cr, cg, cb] = trailColors[currentScreen];
+
+  // Outer glow
+  ctx.beginPath(); ctx.lineWidth = 36; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = `rgba(${cr},${cg},${cb},0.07)`;
+  drawSmoothLine(); ctx.stroke();
+
+  // Mid
+  ctx.beginPath(); ctx.lineWidth = 18;
+  ctx.strokeStyle = `rgba(255,255,255,0.13)`;
+  drawSmoothLine(); ctx.stroke();
+
+  // Core
+  ctx.beginPath(); ctx.lineWidth = 7;
+  ctx.strokeStyle = `rgba(255,255,255,0.6)`;
+  drawSmoothLine(); ctx.stroke();
+
+  // Center
+  ctx.beginPath(); ctx.lineWidth = 3;
+  ctx.strokeStyle = `rgba(255,255,255,0.9)`;
+  drawSmoothLine(); ctx.stroke();
+
+  // Finger glow
+  const last = drawPoints[drawPoints.length - 1];
+  const g = ctx.createRadialGradient(last.x, last.y, 0, last.x, last.y, 48);
+  g.addColorStop(0, 'rgba(255,255,255,0.65)');
+  g.addColorStop(0.2, `rgba(${cr},${cg},${cb},0.2)`);
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(last.x, last.y, 48, 0, Math.PI * 2); ctx.fill();
+
+  // Sparkles
+  for (let i = 0; i < 3; i++) {
+    const sx = last.x + (Math.random() - 0.5) * 32;
+    const sy = last.y + (Math.random() - 0.5) * 32;
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, 4);
+    sg.addColorStop(0, 'rgba(255,255,255,0.7)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawSmoothLine() {
+  ctx.moveTo(drawPoints[0].x, drawPoints[0].y);
+  for (let i = 1; i < drawPoints.length - 1; i++) {
+    const xc = (drawPoints[i].x + drawPoints[i + 1].x) / 2;
+    const yc = (drawPoints[i].y + drawPoints[i + 1].y) / 2;
+    ctx.quadraticCurveTo(drawPoints[i].x, drawPoints[i].y, xc, yc);
+  }
+  ctx.lineTo(drawPoints[drawPoints.length - 1].x, drawPoints[drawPoints.length - 1].y);
+}
+
+// ─── Unlock ──────────────────────────────────────────────────
+function unlockPhone() {
+  isLocked = false;
+  drawArea.style.pointerEvents = 'none';
+  lockIcon.classList.add('open');
+
+  // Fade trail
+  let opacity = 1;
+  const w = window.innerWidth, h = window.innerHeight;
+  function fade() {
+    opacity -= 0.04;
+    if (opacity <= 0) { ctx.clearRect(0, 0, w, h); return; }
+    ctx.globalAlpha = opacity;
+    ctx.clearRect(0, 0, w, h);
+    renderDrawing();
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(fade);
+  }
+  requestAnimationFrame(fade);
+
+  setTimeout(() => {
+    wallpaper.classList.add('revealed');
+    wallpaperTint.classList.add('hidden');
+    lockOverlay.classList.add('unlocked');
+    wallpaperReveal.classList.add('visible');
+  }, 350);
+
+  autoAdvanceTimer = setTimeout(advanceToNext, 2000);
+}
+
+// ─── Advance ─────────────────────────────────────────────────
+function advanceToNext() {
+  if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+  autoAdvanceTimer = null;
+  transitionOverlay.style.transition = 'opacity 0.3s ease';
+  transitionOverlay.style.opacity = '1';
+  setTimeout(() => {
+    loadScreen(currentScreen + 1);
+    setTimeout(() => { transitionOverlay.style.opacity = '0'; }, 80);
+  }, 320);
+}
+
+// ─── Swipe ───────────────────────────────────────────────────
+let swipeY = 0;
+phone.addEventListener('touchstart', e => { if (!isLocked) swipeY = e.touches[0].clientY; }, { passive: true });
+phone.addEventListener('touchend', e => {
+  if (!isLocked && swipeY - e.changedTouches[0].clientY > 40) {
+    if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+    advanceToNext();
+  }
+}, { passive: true });
+
+let msy = 0;
+phone.addEventListener('mousedown', e => { if (!isLocked) msy = e.clientY; });
+phone.addEventListener('mouseup', e => {
+  if (!isLocked && msy - e.clientY > 40) {
+    if (autoAdvanceTimer) clearTimeout(autoAdvanceTimer);
+    advanceToNext();
+  }
+});
+
+function restartApp() {
+  completionScreen.classList.remove('active');
+  transitionOverlay.style.opacity = '1';
+  setTimeout(() => { loadScreen(0); setTimeout(() => { transitionOverlay.style.opacity = '0'; }, 80); }, 300);
+}
+
+// ─── Events ──────────────────────────────────────────────────
+drawArea.addEventListener('mousedown', startDraw);
+drawArea.addEventListener('mousemove', moveDraw);
+drawArea.addEventListener('mouseup', endDraw);
+drawArea.addEventListener('mouseleave', endDraw);
+drawArea.addEventListener('touchstart', startDraw, { passive: false });
+drawArea.addEventListener('touchmove', moveDraw, { passive: false });
+drawArea.addEventListener('touchend', endDraw, { passive: false });
+window.addEventListener('resize', sizeCanvas);
+
+init();
+</script>
+</body>
+</html>
